@@ -744,6 +744,35 @@ export function studioSpec(workflow, schedule) {
     description:
       'Requires an existing team workflow draft. Runs one LLM node under that workflow project budget, run history and usage accounting. Real model cost; not retry-safe. Does not execute decision actions.',
   });
+  add('get', '/environment', 'listEnvironment', 'Definitions', 'Read team workflow variables', {
+    result: object,
+  });
+  add(
+    'put',
+    '/environment/{name}',
+    'setEnvironmentVariable',
+    'Definitions',
+    'Create or replace a team workflow variable',
+    {
+      role: 'team admin',
+      body: obj({ value: any }, ['value']),
+      result: obj({ name: str() }),
+      description: 'Accepts ordinary JSON values. Up to 1,000 keys per team.',
+    },
+  );
+  add(
+    'delete',
+    '/environment/{name}',
+    'deleteEnvironmentVariable',
+    'Definitions',
+    'Delete a team workflow variable',
+    {
+      role: 'team admin',
+      result: obj({ name: str() }),
+      description:
+        'Returns 409 with workflow_id and version (0 for a draft) if a current draft or any published version uses this variable. A whole-environment reference uses every key.',
+    },
+  );
   add(
     'post',
     '/variables',
@@ -757,7 +786,7 @@ export function studioSpec(workflow, schedule) {
       ]),
       result: array(ref('VariableHint')),
       description:
-        'Only input and earlier reachable node outputs. Conditional outputs are optional. Parallel siblings are unavailable before join; decision action outputs remain local. Unknown schemas are not type guarantees. Maximum 500 nodes, 20 nesting levels.',
+        'Includes team environment, run input and earlier reachable node outputs. Conditional outputs are optional. Parallel siblings are unavailable before join; decision action outputs remain local. Unknown schemas are not type guarantees. Maximum 500 nodes, 20 nesting levels.',
     },
   );
   add('get', '/catalog', 'getCatalog', 'Definitions', 'List node and activity types', {
@@ -1309,6 +1338,8 @@ export function studioSpec(workflow, schedule) {
   );
   add('delete', secrets + '/{name}', 'deleteSecret', 'Secrets', 'Delete external API secret', {
     role: 'effective team admin',
+    description:
+      'Returns 409 with workflow_id and version (0 for a draft) if a current draft or any published version references this secret.',
     result: obj({ saved: bool }),
   });
   add(
