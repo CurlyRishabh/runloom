@@ -38,7 +38,7 @@
           Secure access for applications that run your team's workflows.
         }
         @case ('secrets') {
-          Manage team credentials and reusable workflow configuration.
+          {{ auth.teamAdmin() ? 'Manage team credentials and reusable workflow configuration.' : 'View and create team credentials and workflow variables.' }}
         }
       }
     </p>
@@ -310,7 +310,7 @@
     }
   }
   @if (managementSection === 'accounts' || managementSection === 'secrets') {
-    @if (auth.teamAdmin() && auth.teamId()) {
+    @if (auth.teamId() && (auth.teamAdmin() || (managementSection === 'secrets' && auth.canEdit()))) {
       <div class="scope-note">
         <runloom-icon name="team" />Scoped to <strong>{{ auth.team()?.name }}</strong>
       </div>
