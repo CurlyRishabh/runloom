@@ -1,4 +1,5 @@
-import { PublishHistoryComponent } from './components/publish-history/publish-history.component';
+import { PublishDialog } from './components/publish-dialog/publish-dialog.component';
+import { PublishHistoryComponent } from '../../shared/components/publish-history/publish-history.component';
 import type { WorkflowStep } from '../../core/models/workflow.types';
 import { SignalHandlers } from './components/signal-handlers/signal-handlers.component';
 import type { AuthoringDraftRequest } from '@runloom/studio-platform';
@@ -60,6 +61,7 @@ import {
 
 @Component({
   imports: [
+    PublishDialog,
     PublishHistoryComponent,
     SignalHandlers,
     CommonModule,
@@ -183,6 +185,7 @@ export class App implements OnInit, OnDestroy {
     this.keepNodeInputs();
     this.openJson();
   }
+  @ViewChild(PublishDialog) private publishDialog!: PublishDialog;
   @ViewChild('workflowNavigation', { static: true }) workflowNavigation!: TemplateRef<unknown>;
   @Output() toggleNavigation = new EventEmitter<void>();
   @Input() navigationExpanded = true;
@@ -203,7 +206,7 @@ export class App implements OnInit, OnDestroy {
   private destroyed = false;
 
   get isNewWorkflow(): boolean {
-    return !this.definitions.some((d) => d.id === this.definition.id);
+    return !this.currentWorkflow;
   }
 
   @HostListener('window:focus')
@@ -257,27 +260,6 @@ export class App implements OnInit, OnDestroy {
     if (!button || button.disabled) return;
     event.preventDefault();
 
-    if (key === 'Shift+P') {
-      const generation = this.documentGeneration;
-      const snapshot = this.editSnapshot();
-      const confirmed = await this.dialogs.confirm(
-        `Publish “${this.definition.name}” as a new version?`,
-        { title: 'Publish workflow?', confirmText: 'Publish' },
-      );
-      if (
-        !confirmed ||
-        this.destroyed ||
-        generation !== this.documentGeneration ||
-        snapshot !== this.editSnapshot() ||
-        !button.isConnected ||
-        button.disabled ||
-        this.versions.saving ||
-        this.projectBusy ||
-        this.draftValidationError ||
-        !this.edit.canEditWorkflow
-      )
-        return;
-    }
     if (key === 'V') {
       const target = document.activeElement;
       const generation = this.documentGeneration;
@@ -677,8 +659,12 @@ export class App implements OnInit, OnDestroy {
     return false;
   }
 
+  get currentWorkflow(): DefinitionSummary | undefined {
+    return this.definitions.find(item => item.id === this.definition.id);
+  }
+
   get workflowRetired(): boolean {
-    return this.definitions.some(item => item.id === this.definition.id && item.retired);
+    return !!this.currentWorkflow?.retired;
   }
 
   get publishLabel(): string {
@@ -1514,6 +1500,7 @@ export class App implements OnInit, OnDestroy {
       checkDraftValidation: (definition) => app.checkDraftValidation(definition),
       confirmDiscardChanges: () => app.confirmDiscardChanges(),
       confirm: (message, options) => app.dialogs.confirm(message, options),
+      promptPublish: initial => app.publishDialog.ask(initial),
       advanceGeneration: () => ++app.documentGeneration,
       canApplyResponse: (generation, snapshot) => app.canApplyResponse(generation, snapshot),
       replaceDefinition: (definition) => app.replaceDefinition(definition),
