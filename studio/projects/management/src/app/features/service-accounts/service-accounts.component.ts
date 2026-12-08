@@ -1,3 +1,4 @@
+import { FieldValidation } from '../../shared/forms/field-validation.directive';
 import { injectDialogs } from '@runloom/studio-platform';
 import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
@@ -39,7 +40,7 @@ interface Credentials {
 
 @Component({
   selector: 'runloom-service-accounts',
-  imports: [CommonModule, FormsModule, Notice],
+  imports: [FieldValidation, CommonModule, FormsModule, Notice],
   templateUrl: './service-accounts.component.html',
   styleUrls: ['../../shared/styles/management-forms.scss', './service-accounts.component.scss'],
   
@@ -79,8 +80,7 @@ export class ServiceAccounts implements OnChanges, OnDestroy {
   ngOnChanges(): void {
     this.dialogs.cancel();
     this.credentials = undefined;
-    this.editing = '';
-    this.policy = this.emptyPolicy();
+    this.reset();
     void this.load();
   }
   ngOnDestroy(): void {
@@ -163,9 +163,6 @@ export class ServiceAccounts implements OnChanges, OnDestroy {
   toggleVersion(grant: Grant, version: number, checked: boolean): void {
     grant.versions = checked ? [...grant.versions, version].sort((a, b) => a - b) : grant.versions.filter(v => v !== version);
   }
-  get incompleteGrants(): boolean {
-    return this.policy.grants.some(g => !g.definition_id || !g.versions.length);
-  }
   edit(account: Account): void {
     if (this.credentials) return;
     this.editing = account.client_id;
@@ -184,6 +181,7 @@ export class ServiceAccounts implements OnChanges, OnDestroy {
     this.policy = this.emptyPolicy();
   }
   async save(): Promise<void> {
+    if (this.busy || this.credentials) return;
     const body = {
       ...this.policy,
       grants: this.policy.all_workflows ? [] : this.policy.grants.map((g) => ({
