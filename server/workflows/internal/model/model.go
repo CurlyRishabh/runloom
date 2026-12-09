@@ -74,6 +74,8 @@ type Step struct {
 	Retry          *RetryPolicy         `json:"retry,omitempty"`
 	Seconds        int                  `json:"seconds,omitempty"`
 	Prompt         string               `json:"prompt,omitempty"`
+	ReviewGroup    string               `json:"review_group,omitempty"`
+	ReviewEvidence string               `json:"review_evidence,omitempty"`
 	CallbackKey    string               `json:"callback_key,omitempty"`
 	Message        string               `json:"message,omitempty"`
 	SignalName     string               `json:"signal_name,omitempty"`
@@ -207,9 +209,26 @@ type CurrentStep struct {
 	Type string `json:"type"`
 }
 
+type ReviewResult struct {
+	Applied    bool   `json:"applied"`
+	ClaimUntil string `json:"claim_until,omitempty"`
+}
+type ReviewCommand struct {
+	TaskID    string `json:"task_id"`
+	Group     string `json:"group"`
+	Actor     string `json:"actor"`
+	Operation string `json:"operation"`
+	Reason    string `json:"reason"`
+}
 type ApprovalGate struct {
-	StepID string `json:"step_id"`
-	Prompt string `json:"prompt"`
+	TaskID     string `json:"task_id,omitempty"`
+	Group      string `json:"group,omitempty"`
+	Evidence   string `json:"evidence,omitempty"`
+	ClaimedBy  string `json:"claimed_by,omitempty"`
+	ClaimUntil string `json:"claim_until,omitempty"`
+	ExpiresAt  string `json:"expires_at,omitempty"`
+	StepID     string `json:"step_id"`
+	Prompt     string `json:"prompt"`
 }
 
 type CallbackGate struct {
