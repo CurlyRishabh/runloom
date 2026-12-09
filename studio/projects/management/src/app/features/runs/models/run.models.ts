@@ -1,4 +1,5 @@
 export interface RunRecord {
+  tags?: string[];
   metadata?: {
     namespace: string;
     org_id: string;

@@ -106,14 +106,15 @@
               ><small *ngIf="testRun(run)">Test execution</small>
             </td>
             <td>
-              <div class="run-tags" *ngIf="tagsOf(run).length; else legacyTags">
+              <div class="run-tags" aria-label="Consumer tags" *ngIf="run.tags?.length"><span class="run-tag" *ngFor="let tag of run.tags">{{ tag }}</span></div>
+          <div class="run-tags" *ngIf="tagsOf(run).length; else legacyTags">
                 <span *ngFor="let tag of tagsOf(run).slice(0, 4)" class="run-tag">
                   <span>{{ tag.label }}</span><strong>{{ tag.value }}</strong>
                   <button type="button" rlTableAction="filter" [actionLabel]="'Filter by ' + tag.label + ': ' + tag.value" (click)="filterTag(tag.key, tag.value)"></button>
                 </span>
               </div>
               <ng-template #legacyTags
-                ><span class="muted">Tags not recorded</span
+                ><span class="muted" *ngIf="!run.tags?.length">Tags not recorded</span
                 ><small
                   >{{
                     run.definition_version === 0 ? 'Draft snapshot' : 'v' + run.definition_version
@@ -184,6 +185,7 @@
             Recorded {{ history.run.updated_at | date: 'medium' }} · Duration
             {{ durationLabel(history.run) }}
           </p>
+          <div class="run-tags" aria-label="Consumer tags" *ngIf="history.run.tags?.length"><span class="run-tag" *ngFor="let tag of history.run.tags">{{ tag }}</span></div>
           <div class="run-tags" aria-label="Run tags">
             <button
               *ngFor="let tag of tagsOf(history.run)"
@@ -194,7 +196,7 @@
               <span>{{ tag.label }}</span
               ><strong>{{ tag.value }}</strong>
             </button>
-            <span class="muted" *ngIf="!tagsOf(history.run).length"
+            <span class="muted" *ngIf="!tagsOf(history.run).length && !history.run.tags?.length"
               >Tags were not recorded for this run.</span
             >
           </div>
