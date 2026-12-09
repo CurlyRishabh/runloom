@@ -341,6 +341,17 @@ ingress:
   host: studio.runloom.dev
   tls: []
 
+consumerIngress:
+  # Public protocol clients use, including when TLS terminates upstream.
+  scheme: https
+  enabled: false
+  host: ""
+  className: ""
+  annotations: {}
+  tls: []
+  # During migration both hosts serve consumers. Set false after clients switch.
+  allowOnStudioHost: true
+
 nodeSelector: {}
 observability:
   enabled: false
