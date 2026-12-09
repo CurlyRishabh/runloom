@@ -69,3 +69,29 @@ test('manual test shows server diagnostics and a safe fallback for transport fai
     const { c }=fixture({testError:error}); await c.test(c.draft); assert.match(c.message,expected); assert.equal(c.failed,true);
   }
 });
+test('Slack stores only the provider credential and tests the saved connection', async () => {
+  const {c,calls} = fixture();
+  c.draft.provider = 'slack'; c.draft.host = ''; c.draft.database = ''; c.draft.username = '';
+  c.draft.password = 'xoxb-synthetic';
+  await c.save();
+  assert.deepEqual(Object.keys(calls[0][2]).sort(), ['enabled','id','name','password','provider']);
+  assert.equal(calls[0][2].password,'xoxb-synthetic');
+  assert.equal(calls[1][1],'/api/v1/studio/orgs/org/teams/team/connections/sample/test');
+  assert.equal(c.draft.password,'');
+  assert.match(c.message,/Slack verified/);
+});
+
+test('databases and connectors stay in separate sections when searching', () => {
+  const { c } = fixture();
+  c.items = ['slack', 'postgres', 'mysql', 'mongodb', 'supabase'].map(provider => ({
+    provider, name: provider === 'slack' ? 'Alerts' : 'Orders', host: provider === 'slack' ? '' : 'db.example.test',
+  }));
+  const providers = () => Array.from(c.sections, section => Array.from(section.rows, row => row.provider));
+  assert.deepEqual(providers(), [['postgres', 'mysql', 'mongodb', 'supabase'], ['slack']]);
+  c.search = ' PostgreSQL ';
+  assert.deepEqual(providers(), [['postgres'], []]);
+  c.search = 'ALERTS';
+  assert.deepEqual(providers(), [[], ['slack']]);
+  c.search = 'missing';
+  assert.deepEqual(providers(), [[], []]);
+});
