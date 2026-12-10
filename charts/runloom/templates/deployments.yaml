@@ -40,6 +40,9 @@ spec:
       labels:
         {{- include "runloom.labels" $ | nindent 8 }}
         app.kubernetes.io/component: {{ $component }}
+        {{- if and (has $component (list "workflows" "worker")) $.Values.fileOperations.azureWorkloadIdentity }}
+        azure.workload.identity/use: "true"
+        {{- end }}
       annotations:
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") $ | sha256sum }}
         {{- if eq $component "ui" }}
@@ -104,6 +107,13 @@ spec:
             {{- range $i,$mount := $.Values.reviewDashboard.uploads.mounts }}
             - name: review-files-{{ $i }}
               mountPath: /var/run/runloom-review/{{ $mount.team }}
+            {{- end }}
+            {{- end }}
+            {{- if has $component (list "workflows" "worker") }}
+            {{- range $i, $mount := $.Values.fileStorageMounts }}
+            - name: file-storage-{{ $i }}
+              mountPath: {{ printf "/var/run/runloom-storage/%s/%s" $mount.team $mount.name | quote }}
+              readOnly: {{ or (eq $component "workflows") $mount.readOnly }}
             {{- end }}
             {{- end }}
             {{- if not $isUI }}
@@ -185,6 +195,12 @@ spec:
         {{- range $i,$mount := $.Values.reviewDashboard.uploads.mounts }}
         - name: review-files-{{ $i }}
           persistentVolumeClaim: {claimName: {{ $mount.claim | quote }}}
+        {{- end }}
+        {{- end }}
+        {{- if has $component (list "workflows" "worker") }}
+        {{- range $i, $mount := $.Values.fileStorageMounts }}
+        - name: file-storage-{{ $i }}
+          persistentVolumeClaim: {claimName: {{ $mount.claim | quote }}, readOnly: {{ or (eq $component "workflows") $mount.readOnly }}}
         {{- end }}
         {{- end }}
         {{- if and $.Values.observability.enabled (not $isUI) }}

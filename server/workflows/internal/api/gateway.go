@@ -13,6 +13,7 @@ import (
 	runloomauth "github.com/itsneel/runloom/sdk/go-auth"
 	"github.com/itsneel/runloom/workflows/internal/access"
 	"github.com/itsneel/runloom/workflows/internal/consumer"
+	"github.com/itsneel/runloom/workflows/internal/filenode"
 	"github.com/itsneel/runloom/workflows/internal/mcp"
 	"github.com/itsneel/runloom/workflows/internal/store"
 	"github.com/itsneel/runloom/workflows/internal/tenancy"
@@ -63,6 +64,10 @@ func NewServiceGateway(role string, base *Server, d *access.Directory, v access.
 	g.management = http.NewServeMux()
 	g.management.HandleFunc("POST /api/v1/studio/transfers/preview", g.transfer)
 	g.management.HandleFunc("POST /api/v1/studio/transfers/apply", g.transfer)
+	g.management.HandleFunc("GET /api/v1/studio/orgs/{org}/teams/{team}/storage-connections", g.storageConnections)
+	g.management.HandleFunc("PUT /api/v1/studio/orgs/{org}/teams/{team}/storage-connections/{connection}", g.storageConnections)
+	g.management.HandleFunc("POST /api/v1/studio/orgs/{org}/teams/{team}/storage-connections/{connection}/test", g.storageConnections)
+	g.management.HandleFunc("DELETE /api/v1/studio/orgs/{org}/teams/{team}/storage-connections/{connection}", g.storageConnections)
 	g.management.HandleFunc("GET /api/v1/studio/orgs/{org}/teams/{team}/connections", g.connections)
 	g.management.HandleFunc("PUT /api/v1/studio/orgs/{org}/teams/{team}/connections/{connection}", g.connections)
 	g.management.HandleFunc("DELETE /api/v1/studio/orgs/{org}/teams/{team}/connections/{connection}", g.connections)
@@ -157,6 +162,7 @@ func (g *Gateway) tenant(ctx context.Context, id string) (tenantServer, error) {
 	}
 	t := tenantServer{server: New(b, c, g.queue), backend: b}
 	t.server.orgID, t.server.namespace = orgID, namespace
+	t.server.fileStorage = &runFileStorage{repo: g.Directory.Repo, vault: g.Secrets, root: filenode.MountRoot}
 	g.teams[id] = t
 	return t, nil
 }

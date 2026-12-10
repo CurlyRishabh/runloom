@@ -175,6 +175,17 @@ api:
 codeRunner:
   maxConcurrent: 2
   maxPerTeam: 1
+# Existing NFS PVCs for workers and read-only run downloads on the Workflows API, scoped by team and mount name.
+# Example: [{team: team-uuid, name: invoices, claim: finance-pvc, readOnly: true}]
+fileStorageMounts: []
+
+# Maximum decoded bytes per file transfer, in decimal MB.
+fileOperations:
+  maxSizeMB: 100
+  # Workload identity is available only at locations granted to the named team.
+  identityGrants: []
+  identityServiceAccountAnnotations: {}
+  azureWorkloadIdentity: false
 worker:
   replicas: 1
   resources:

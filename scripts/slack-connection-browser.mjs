@@ -28,13 +28,13 @@ await page.route('**/api/**', (r) => {
     p = new URL(req.url()).pathname,
     reply = (json) => r.fulfill({ json });
   if (p.endsWith('/auth/config')) return r.fulfill({ status: 503, json: {} });
-  if (p.endsWith('/connections/team-slack') && req.method() === 'PUT') {
+  if (/\/connections\/conn-[a-f0-9-]+$/.test(p) && req.method() === 'PUT') {
     connection = req.postDataJSON();
     assert.equal(connection.password, 'xoxb-synthetic');
     delete connection.password;
     return reply({ ok: true });
   }
-  if (p.endsWith('/connections/team-slack/test')) {
+  if (connection && p.endsWith('/connections/' + connection.id + '/test')) {
     tests++;
     return reply({ ok: true });
   }
@@ -106,14 +106,31 @@ async function open(path) {
 try {
   await open('/management/connections');
   await page.getByRole('button', { name: 'Add connection' }).click();
-  const form = page.locator('form.connection-form');
+  const form = page.getByRole('dialog', { name: 'New connection' });
+  assert(await form.evaluate(el => el.matches(':modal')));
   await form.getByLabel('Provider').selectOption('slack');
   await form.locator('[name=name]').fill('Team Slack');
-  await form.locator('[name=id]').fill('team-slack');
+  assert.equal(await form.locator('[name=id]').count(), 0);
   await form.locator('[name=botToken]').fill('xoxb-synthetic');
   await form.getByRole('button', { name: 'Save connection' }).click();
-  await page.getByText('Team Slack', { exact: true }).waitFor();
+  const savedRow = page.getByRole('row').filter({ has: page.getByText('Team Slack', { exact: true }) });
+  await savedRow.waitFor();
+  await savedRow.getByText(connection.id, { exact: true }).waitFor();
+  await form.waitFor({ state: 'hidden' });
   assert.equal(tests, 1);
+  const editButton = savedRow.getByRole('button', { name: 'Edit connection Team Slack' });
+  await editButton.click();
+  const editDialog = page.getByRole('dialog', { name: 'Edit connection', exact: true });
+  assert(await editDialog.evaluate(el => el.matches(':modal')));
+  await editDialog.getByLabel('Name', { exact: true }).fill('Unsaved rename');
+  await page.keyboard.press('Escape');
+  const discard = page.getByRole('dialog', { name: 'Discard connection changes?' });
+  await discard.getByRole('button', { name: 'Cancel' }).click();
+  assert.equal(await editDialog.getByLabel('Name', { exact: true }).inputValue(), 'Unsaved rename');
+  await page.keyboard.press('Escape');
+  await discard.getByRole('button', { name: 'Discard', exact: true }).click();
+  await editDialog.waitFor({ state: 'hidden' });
+  await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Edit connection Team Slack');
   await open('/workflows');
   await page.getByRole('button', { name: 'Details for Slack demo' }).click();
   await page.getByRole('button', { name: 'Edit workflow', exact: true }).click();
@@ -123,14 +140,14 @@ try {
     .filter({ hasText: 'Send a message to a Slack channel' })
     .click();
   const panel = page.getByRole('dialog', { name: 'Node configuration' });
-  await panel.getByLabel('Slack connection', { exact: true }).selectOption('team-slack');
+  await panel.getByLabel('Slack connection', { exact: true }).selectOption(connection.id);
   await panel.getByLabel('Channel ID', { exact: true }).fill('C123');
   await panel.getByLabel('Message', { exact: true }).fill('${input.message}');
   await panel.getByRole('button', { name: 'Save', exact: true }).click();
   await panel.waitFor({ state: 'detached' });
   assert.deepEqual(d.steps[0].integration, {
     operation: 'slack-send',
-    connection_id: 'team-slack',
+    connection_id: connection.id,
     parameters: { channel: 'C123', text: '${input.message}' },
   });
   assert.equal(JSON.stringify(d).includes('xoxb'), false);

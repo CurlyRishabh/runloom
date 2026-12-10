@@ -1144,6 +1144,12 @@ export function studioSpec(workflow, schedule) {
       description: 'Application history, not raw Temporal replay events.',
     },
   );
+  add('get', '/runs/{id}/files.zip', 'downloadRunFiles', 'Runs', 'Download available run files', {
+    description: 'Team members can download current storage files recorded for this execution and run-scoped review uploads. A partial archive contains unavailable-files.json. Returns 404 for an empty run or 409 when every recorded file is unavailable.',
+  });
+  paths['/runs/{id}/files.zip'].get.responses['200'].content = {
+    'application/zip': { schema: { type: 'string', format: 'binary' } },
+  };
   add(
     'get',
     '/runs/{id}/llm-usage',
@@ -1395,12 +1401,13 @@ export function studioSpec(workflow, schedule) {
       role: 'effective team admin',
       result: { oneOf: [ref('Credentials'), obj({ revoked: bool, provider_disabled: bool })] },
       description:
-        'Rotate reveals secret once and invalidates prior generation. Revoke blocks subsequent requests but does not cancel runs; provider_disabled=false requires retrying provider cleanup.',
+        'Rotate reveals secret once and invalidates prior generation. Revoke blocks subsequent requests but does not cancel runs; repeat revocation returns 409. If provider_disabled is false, retry-cleanup retries only the Keycloak disable operation.',
     },
   );
   accountAction.parameters.find((p) => p.name === 'action').schema = enumeration([
     'rotate',
     'revoke',
+    'retry-cleanup',
   ]);
   const secrets = '/orgs/{org}/teams/{team}/secrets';
   add('get', secrets, 'listSecrets', 'Secrets', 'List metadata, never values', {
@@ -1466,6 +1473,24 @@ export function studioSpec(workflow, schedule) {
         'Currency USD; reported/estimated usage is not a provider invoice. Aggregates only authorized teams; unbounded organization access is not implied.',
     },
   );
+  const storage = '/orgs/{org}/teams/{team}/storage-connections';
+  const location = obj({
+    id: str(), name: { type: 'string', maxLength: 120 }, provider: { enum: ['s3', 'azure', 'gcs', 'nfs'] }, container: str(),
+    prefix: str("Storage base path. An empty value or / selects the storage root. File nodes run underneath the execution ID directory."), region: str(), account: str(), auth_mode: {enum: ['secret', 'workload_identity'], description: 'Cloud authentication. Defaults to team secret. Workload identity requires an operator grant for the team and location.'}, secret: str('Team credential secret name for secret authentication only'),
+    writable: { type: 'boolean', default: false },
+  }, ['provider', 'container']);
+  add('get', storage, 'listStorageConnections', 'Connections', 'List team storage connections', {
+    result: obj({ items: array(location) }),
+  });
+  add('put', storage + '/{connection}', 'saveStorageConnection', 'Connections', 'Save storage connection settings', {
+    role: 'team admin', body: location, result: obj({ ok: { type: 'boolean' } }),
+  });
+  add('post', storage + '/{connection}/test', 'testStorageConnection', 'Connections', 'Test listing the saved storage base path', {
+    role: 'team admin', result: obj({ ok: bool }),
+  });
+  add('delete', storage + '/{connection}', 'deleteStorageConnection', 'Connections', 'Delete an unused storage connection', {
+    role: 'team admin', result: obj({ ok: { type: 'boolean' } }),
+  });
   const budgets = '/orgs/{org}/teams/{team}/llm-budget-policies';
   add('get', budgets, 'getBudgetPolicies', 'Budgets', 'Read policies and monthly project spend', {
     role: 'team viewer/editor/admin',

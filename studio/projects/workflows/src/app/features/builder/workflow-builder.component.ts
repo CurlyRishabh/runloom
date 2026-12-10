@@ -37,6 +37,7 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { definitionUrl, projectUrl } from '../../core/routing/workflow-paths';
 import { CodeEditor } from './components/code-editor/code-editor.component';
+import { FileEditor } from './components/file-editor/file-editor.component';
 import { DatabaseEditor } from './components/database-editor/database-editor.component';
 import { DataEditor } from './components/data-editor/data-editor.component';
 import { LLMTaskEditor } from './components/llm-task-editor/llm-task-editor.component';
@@ -65,6 +66,7 @@ import {
     CommonModule,
     FormsModule,
     CodeEditor,
+    FileEditor,
     DatabaseEditor,
     DataEditor,
     LLMTaskEditor,
@@ -954,6 +956,15 @@ export class App implements OnInit, OnDestroy {
   private canSaveEditors(allowOpenInspector = false): boolean {
     if (this.editor.inspectorOpen && !allowOpenInspector) {
       this.notify('Keep or discard your node edits before saving or testing the workflow.', true);
+      return false;
+    }
+    const missingExtensions = allDefinitionSteps(this.definition).find(step => {
+      if (step.type !== 'file') return false;
+      const extensions = step.file?.allowed_extensions;
+      return !Array.isArray(extensions) || !extensions.some(ext => typeof ext === 'string' && ext.trim());
+    });
+    if (missingExtensions) {
+      this.notify(`Enter at least one allowed extension for File operation "${missingExtensions.name || missingExtensions.id}".`, true);
       return false;
     }
     if (

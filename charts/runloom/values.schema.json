@@ -469,6 +469,26 @@
         }
       }
     },
+    "fileOperations": {
+      "type": "object", "additionalProperties": false, "required": ["maxSizeMB"],
+      "properties": {"maxSizeMB": {"type": "integer", "minimum": 1, "maximum": 9223372036854},
+        "identityServiceAccountAnnotations": {"type":"object","additionalProperties":{"type":"string"}},
+        "azureWorkloadIdentity": {"type":"boolean"},
+        "identityGrants": {"type":"array","items":{"type":"object","additionalProperties":false,
+          "required":["team","provider","container","basePath"],"properties":{
+            "team":{"type":"string","minLength":1},"provider":{"enum":["s3","azure","gcs"]},
+            "container":{"type":"string","minLength":1},"account":{"type":"string"},"region":{"type":"string"},
+            "basePath":{"type":"string","minLength":1},"writable":{"type":"boolean"}
+          }}}}
+    },
+    "fileStorageMounts": {
+      "type": "array", "items": {"type": "object", "additionalProperties": false,
+        "required": ["name", "team", "claim", "readOnly"], "properties": {
+          "name": {"type":"string","pattern":"^[a-z][a-z0-9-]{0,63}$"},
+          "team": {"type":"string","pattern":"^[A-Za-z0-9_-]{1,128}$"},
+          "claim": {"type":"string","minLength":1}, "readOnly": {"type":"boolean"}
+        }}
+    },
     "worker": {
       "type": "object",
       "properties": {

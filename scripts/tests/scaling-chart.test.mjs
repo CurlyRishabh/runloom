@@ -86,3 +86,25 @@ test('review dashboard switch controls resources and Studio routes even with pro
     assert.ok(find(docs, 'Deployment', 'ui'));
   }
 });
+
+test('only the worker and workflows API receive the file transfer ceiling in decimal MB', () => {
+  for (const [args, mb] of [[[], 100], [['--set', 'fileOperations.maxSizeMB=8'], 8]]) {
+    const config = find(render(args), 'ConfigMap', 'config');
+    const line = 'RUNLOOM_FILE_MAX_SIZE_MB: "' + mb + '"';
+    assert.equal(config.split(line).length - 1, 2);
+    for (const service of ['worker', 'workflows']) assert.ok(config.split(service + '.yaml:')[1].split(/\n  \S+\.yaml:/)[0].includes(line));
+  }
+  render(['--set', 'fileOperations.maxSizeMB=0'], false);
+});
+
+test('cloud storage identity goes only to the Workflows API and worker', () => {
+  const docs = render(['--set', 'fileOperations.azureWorkloadIdentity=true',
+    '--set-json', 'fileOperations.identityServiceAccountAnnotations={"azure.workload.identity/client-id":"cloud-id"}',
+    '--set-json', 'fileOperations.identityGrants=[{"provider":"azure","team":"example","account":"storage","container":"files","basePath":"/"}]']);
+  for (const role of roles) {
+    const storage = role === 'workflows' || role === 'worker';
+    assert.equal(find(docs, 'ServiceAccount', role).includes('azure.workload.identity/client-id'), storage);
+    assert.equal(find(docs, 'Deployment', role).includes('azure.workload.identity/use'), storage);
+  }
+  assert.equal(docs.join('\n').match(/RUNLOOM_STORAGE_IDENTITY_GRANTS:/g)?.length, 2);
+});

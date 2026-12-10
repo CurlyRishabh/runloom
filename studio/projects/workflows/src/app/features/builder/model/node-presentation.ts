@@ -16,6 +16,7 @@ export const workflowPalette: PaletteItem[] = [
   { type: 'repeat', label: 'Repeat until', summary: 'Repeat a path until its condition is true' },
   { type: 'foreach', label: 'For Each', summary: 'Process each item with bounded concurrency and collect results' },
   { type: 'fail', label: 'Fail workflow', summary: 'Stop with an explicit failure reason' },
+  { type: 'file', label: 'File operation', summary: 'Read, write, list or delete files in connected storage' },
   { type: 'database', label: 'Database', summary: 'Query a database using a saved team connection' },
   { type: 'email', label: 'Email', summary: 'Send a message using configured SMTP' },
   { type: 'code', label: 'Custom Code', summary: 'Transform JSON with JavaScript' },
@@ -51,6 +52,7 @@ export function stepSummary(step: WorkflowStep): string {
     case 'email': return step.email?.subject || 'Set subject and recipients';
     case 'code': return 'JavaScript · JSON input → JSON output';
     case 'http': return `${step.http?.method || 'GET'} ${step.http?.url || 'Set API URL'}`;
+    case 'file': return `${step.file?.operation || 'read'} · ${step.file?.connection_id || 'Choose a connection'}`;
     case 'database': return `${step.database?.operation || 'select'} · ${step.database?.connection_id || 'Choose a connection'}`;
     case 'end': return 'Workflow ends here — no following nodes run';
     case 'activity': return step.activity ?? 'Choose an action';

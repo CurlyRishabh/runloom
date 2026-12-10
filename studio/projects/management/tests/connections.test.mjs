@@ -14,10 +14,10 @@ function fixture({ saveError, testError, enabled = true, pauseTest } = {}) {
     post: async (url) => { calls.push(['post', url]); if (pauseTest) await pauseTest; if (testError) throw testError; return {}; },
     get: async () => ({ configured: true, items: [] }),
   };
-  const values = { AuthService: { teamAdmin: () => true, canEdit: () => true }, HttpClient: http, ChangeDetectorRef: { markForCheck() {} } };
-  const core = { Component: () => value => value, HostListener: () => () => {}, Input: () => () => {}, inject: token => values[token], ChangeDetectorRef: 'ChangeDetectorRef' };
+  const values = { AuthService: { teamAdmin: () => true, canEdit: () => true }, HttpClient: http, ChangeDetectorRef: { markForCheck() {}, detectChanges() {} } };
+  const core = { Component: () => value => value, HostListener: () => () => {}, ViewChild: () => () => {}, Input: () => () => {}, inject: token => values[token], ChangeDetectorRef: 'ChangeDetectorRef' };
   const module = { exports: {} };
-  runInNewContext(compiled, { exports: module.exports, module, require: name => {
+  runInNewContext(compiled, { crypto: globalThis.crypto, exports: module.exports, module, require: name => {
     if (name === '@angular/core') return core;
     if (name === '@angular/common/http') return { HttpClient: 'HttpClient' };
     if (name === '@runloom/studio-platform') return { AuthService: 'AuthService', injectDialogs: () => ({}) };
@@ -94,4 +94,19 @@ test('databases and connectors stay in separate sections when searching', () => 
   assert.deepEqual(providers(), [[], ['slack']]);
   c.search = 'missing';
   assert.deepEqual(providers(), [[], []]);
+});
+
+test('Studio generates stable connection references independently of display names', async () => {
+  const { c } = fixture();
+  c.formOpen = false;
+  await c.edit();
+  const originalId = c.draft.id;
+  assert.match(originalId, /^conn-[0-9a-f-]{36}$/);
+  c.formOpen = false;
+  await c.edit();
+  assert.notEqual(c.draft.id, originalId);
+  c.formOpen = false;
+  await c.edit({ ...c.draft, id: 'legacy-id', name: 'Original' });
+  c.draft.name = 'Renamed';
+  assert.equal(c.draft.id, 'legacy-id');
 });

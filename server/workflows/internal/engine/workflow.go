@@ -3,6 +3,7 @@ package engine
 import (
 	"errors"
 	"fmt"
+	"github.com/itsneel/runloom/workflows/internal/filenode"
 	"sort"
 	"strings"
 	"time"
@@ -16,6 +17,8 @@ import (
 )
 
 type interpreter struct {
+	filePaths      map[[2]string]string
+	fileRefs       map[filenode.Reference]bool
 	reviewSequence *uint64
 	trace          *executionTrace
 	handlerRoot    bool
@@ -185,6 +188,8 @@ func runWorkflow(ctx workflow.Context, input model.RunInput) (result model.RunRe
 		input.ScheduledEnvironment = nil
 	}
 	runner := &interpreter{
+		filePaths:      map[[2]string]string{},
+		fileRefs:       map[filenode.Reference]bool{},
 		reviewSequence: new(uint64),
 		trace:          trace,
 		budgetPauses:   budgetPauses,
@@ -444,6 +449,55 @@ func (r *interpreter) executeStep(ctx workflow.Context, step model.Step, values 
 		}
 		r.state.Steps[step.ID] = model.StepState{Status: "failed"}
 		return nil, temporal.NewNonRetryableApplicationError(text, "WorkflowFailed", nil)
+	case "file":
+		if step.File == nil {
+			return nil, fmt.Errorf("file configuration is required")
+		}
+		op := *step.File
+		for _, field := range []*string{&op.Path, &op.Content, &op.SourcePath} {
+			resolved, err := definition.Resolve(*field, values.Value())
+			if err != nil {
+				return nil, err
+			}
+			text, ok := resolved.(string)
+			if field == &op.SourcePath && step.File.SourcePath != "" && text == "" {
+				return nil, fmt.Errorf("source file path must resolve to a nonempty string")
+			}
+			if !ok {
+				return nil, fmt.Errorf("file path and content must resolve to strings")
+			}
+			*field = text
+		}
+		if err := op.Validate(true); err != nil {
+			return nil, err
+		}
+		r.recordInput(ctx, map[string]any{"connection_id": op.ConnectionID, "operation": op.Action, "path": op.Path})
+		logical := [2]string{op.ConnectionID, op.Path}
+		if stored := r.filePaths[[2]string{op.ConnectionID, op.SourcePath}]; stored != "" {
+			op.SourcePath = stored
+		}
+		if stored := r.filePaths[logical]; stored != "" && op.Action != "list" {
+			op.Path = stored
+		} else if op.Action == "write" && workflow.GetVersion(ctx, "uuid-file-names", workflow.DefaultVersion, 1) != workflow.DefaultVersion {
+			op.Path = op.WritePath(workflow.GetInfo(ctx).WorkflowExecution.RunID)
+		}
+		activityCtx := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{StartToCloseTimeout: time.Minute, ScheduleToCloseTimeout: 2 * time.Minute, RetryPolicy: &temporal.RetryPolicy{MaximumAttempts: 1}})
+		var result map[string]any
+		err := workflow.ExecuteActivity(activityCtx, "runloom.internal.file", r.input.TeamID, op).Get(activityCtx, &result)
+		if err == nil && op.Action == "write" {
+			r.filePaths[logical] = op.Path
+			r.filePaths[[2]string{op.ConnectionID, op.Path}] = op.Path
+		}
+		if location, ok := result["storage_location"].(string); err == nil && ok && location != "" {
+			delete(result, "storage_location")
+			for _, ref := range op.References(location, result) {
+				if !r.fileRefs[ref] {
+					r.fileRefs[ref] = true
+					r.state.Files = append(r.state.Files, ref)
+				}
+			}
+		}
+		return result, err
 	case "database":
 		if step.Database == nil {
 			return nil, fmt.Errorf("database configuration is required")

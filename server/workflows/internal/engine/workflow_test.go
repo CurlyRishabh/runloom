@@ -1,18 +1,23 @@
 package engine
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/itsneel/runloom/workflows/internal/activities"
 	"github.com/itsneel/runloom/workflows/internal/definition"
+	"github.com/itsneel/runloom/workflows/internal/filenode"
 	"github.com/itsneel/runloom/workflows/internal/model"
 	"github.com/stretchr/testify/require"
 	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/testsuite"
+	"go.temporal.io/sdk/workflow"
 )
 
 func workflowExample(t *testing.T) model.Definition {
@@ -107,4 +112,42 @@ func TestRunloomWorkflowCallbackAndPauseResume(t *testing.T) {
 	require.Equal(t, true, output["callback"].(map[string]any)["ready"])
 	require.Equal(t, "operator", output["resumed_by"])
 	require.Equal(t, float64(3), output["signal"].(map[string]any)["count"])
+}
+
+func TestFileReferenceFlowsBetweenSteps(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "team", "files")
+	require.NoError(t, os.MkdirAll(dir, 0700))
+	data := bytes.Repeat([]byte("csv,"), 20000)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "input.CSV"), data, 0600))
+	suite := testsuite.WorkflowTestSuite{}
+	env := suite.NewTestWorkflowEnvironment()
+	conn := filenode.Connection{ID: "archive", Container: "files", Provider: "nfs", Writable: true}
+	env.RegisterActivityWithOptions(func(ctx context.Context, team string, op filenode.Operation) (filenode.Result, error) {
+		return filenode.Execute(ctx, conn, team, "", root, op, 100_000)
+	}, activity.RegisterOptions{Name: "runloom.internal.file"})
+	d := model.Definition{SchemaVersion: "1.0", ID: "file-copy", Name: "File copy", Version: 1, InputSchema: map[string]any{}, Steps: []model.Step{
+		{ID: "read-report", Type: "file", File: &filenode.Operation{ConnectionID: "archive", Action: "read", Path: "${input.name}", AllowedExtensions: []string{".csv"}}},
+		{ID: "copy-report", Type: "file", File: &filenode.Operation{ConnectionID: "archive", Action: "write", Path: "copy.csv", SourcePath: "${steps.read-report.output.path}", AllowedExtensions: []string{".CSV"}}},
+	}}
+	env.ExecuteWorkflow(RunloomWorkflow, model.RunInput{TeamID: "team", Definition: d, Input: map[string]any{"name": "input.CSV"}})
+	require.NoError(t, env.GetWorkflowError())
+	var result model.RunResult
+	require.NoError(t, env.GetWorkflowResult(&result))
+	require.NotContains(t, result.Steps["read-report"].Output.(map[string]any), "content_base64")
+	stored := result.Steps["copy-report"].Output.(map[string]any)["path"].(string)
+	require.Regexp(t, "^[0-9a-f-]{36}\\.csv$", stored)
+	require.NoFileExists(t, filepath.Join(dir, "copy.csv"))
+	copied, err := os.ReadFile(filepath.Join(dir, stored))
+	require.NoError(t, err)
+	require.Equal(t, data, copied)
+
+	legacy := suite.NewTestWorkflowEnvironment()
+	legacy.OnGetVersion("uuid-file-names", workflow.DefaultVersion, 1).Return(workflow.DefaultVersion)
+	legacy.RegisterActivityWithOptions(func(ctx context.Context, team string, op filenode.Operation) (filenode.Result, error) {
+		return filenode.Execute(ctx, conn, team, "", root, op, 100_000)
+	}, activity.RegisterOptions{Name: "runloom.internal.file"})
+	legacy.ExecuteWorkflow(RunloomWorkflow, model.RunInput{TeamID: "team", Definition: d, Input: map[string]any{"name": "input.CSV"}})
+	require.NoError(t, legacy.GetWorkflowError())
+	require.FileExists(t, filepath.Join(dir, "copy.csv"))
 }
