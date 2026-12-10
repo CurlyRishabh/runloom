@@ -20,6 +20,7 @@ import (
 	"github.com/itsneel/runloom/workflows/internal/filenode"
 	"github.com/itsneel/runloom/workflows/internal/mailnode"
 	"github.com/itsneel/runloom/workflows/internal/model"
+	"github.com/itsneel/runloom/workflows/internal/privatehttp"
 	"github.com/itsneel/runloom/workflows/internal/protection"
 	"github.com/itsneel/runloom/workflows/internal/services"
 	"github.com/itsneel/runloom/workflows/internal/store"
@@ -106,6 +107,18 @@ func main() {
 		return wrapped, err
 	})
 	defer teamStores.Close(context.Background())
+	httpActivity.PrivateVariableHost = func(ctx context.Context, team, name string) (string, error) {
+		backend, err := teamStores.Acquire(ctx, team)
+		if err != nil {
+			return "", err
+		}
+		defer backend.Close(ctx)
+		values, hosts, err := backend.EnvironmentSettings(ctx)
+		if err != nil || privatehttp.Host(values[name]) != hosts[name] {
+			return "", err
+		}
+		return hosts[name], nil
+	}
 	loadEnvironment := func(ctx context.Context, team string, req model.EnvironmentRequest) (map[string]any, error) {
 		backend, err := teamStores.Acquire(ctx, team)
 		if err != nil {

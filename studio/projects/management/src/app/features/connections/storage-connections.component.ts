@@ -3,7 +3,7 @@ import { Component, ElementRef, Input, OnChanges, ViewChild, inject, signal } fr
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
-import { AuthService, TableAction, UiIcon, injectDialogs } from '@runloom/studio-platform';
+import { AuthService, TableAction, injectDialogs } from '@runloom/studio-platform';
 
 interface StorageConnection {
   id: string;
@@ -32,7 +32,7 @@ const blank = (): StorageConnection => ({
 
 @Component({
   selector: 'runloom-storage-connections',
-  imports: [CredentialUsageComponent, FormsModule, TableAction, UiIcon],
+  imports: [CredentialUsageComponent, FormsModule, TableAction],
   templateUrl: './storage-connections.component.html',
   styleUrls: ['../../shared/styles/management-forms.scss', './connections.component.scss', '../../shared/styles/credential-dialog.scss'],
 })

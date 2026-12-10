@@ -1,10 +1,5 @@
-<section class="connections">
-  <header class="toolbar">
-    <h2 id="storage-heading">Storage connections <runloom-credential-usage [usage]="usage()" /></h2>
-    @if (auth.teamAdmin()) {
-      <button type="button" (click)="edit()" [disabled]="busy()"><runloom-icon name="plus" /> Add storage connection</button>
-    }
-  </header>
+<section class="connection-group">
+  <h3 id="storage-heading">Storage connections <runloom-credential-usage [usage]="usage()" /></h3>
   @if (message() && !editor.open) { <p role="status">{{ message() }}</p> }
   <div class="table-scroll">
     <table aria-labelledby="storage-heading">
