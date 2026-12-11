@@ -9,22 +9,25 @@ import (
 	"github.com/google/uuid"
 	"io"
 	"io/fs"
+	"os"
 	"path"
 	"regexp"
 	"strings"
 )
 
 type Connection struct {
-	AuthMode  string `json:"auth_mode,omitempty"`
-	ID        string `json:"id"`
-	Name      string `json:"name,omitempty"`
-	Provider  string `json:"provider"`
-	Container string `json:"container"`
-	Region    string `json:"region,omitempty"`
-	Account   string `json:"account,omitempty"`
-	Secret    string `json:"secret,omitempty"`
-	Prefix    string `json:"prefix,omitempty"`
-	Writable  bool   `json:"writable"`
+	managedTeam   string
+	existingFiles bool
+	AuthMode      string `json:"auth_mode,omitempty"`
+	ID            string `json:"id"`
+	Name          string `json:"name,omitempty"`
+	Provider      string `json:"provider"`
+	Container     string `json:"container"`
+	Region        string `json:"region,omitempty"`
+	Account       string `json:"account,omitempty"`
+	Secret        string `json:"secret,omitempty"`
+	Prefix        string `json:"prefix,omitempty"`
+	Writable      bool   `json:"writable"`
 }
 
 var cloudName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$`)
@@ -90,7 +93,19 @@ func Probe(ctx context.Context, c Connection, team, secret, root string) error {
 	return err
 }
 
-// ForRun confines every provider to the server-issued execution ID.
+// ForManagedTeam binds a platform-owned record to the authenticated team.
+func (c Connection) ForManagedTeam(team string, global, existingFiles bool) (Connection, bool) {
+	if team == "" || team == "." || !fs.ValidPath(team) || strings.ContainsAny(team, "/\\") || c.AuthMode != WorkloadIdentity || (existingFiles && (global || c.Writable)) {
+		return Connection{}, false
+	}
+	if global {
+		c.Prefix = path.Join(c.Prefix, team)
+	}
+	c.managedTeam, c.existingFiles = team, existingFiles
+	return c, true
+}
+
+// ForRun appends the execution ID unless an assigned read-only feed uses existing files.
 func (c Connection) ForRun(run string) (Connection, error) {
 	if err := c.Validate(); err != nil {
 		return c, err
@@ -99,7 +114,9 @@ func (c Connection) ForRun(run string) (Connection, error) {
 	if err != nil || id.String() != run {
 		return c, errors.New("invalid storage run ID")
 	}
-	c.Prefix = path.Join(c.Prefix, run)
+	if !c.existingFiles {
+		c.Prefix = path.Join(c.Prefix, run)
+	}
 	return c, nil
 }
 
@@ -129,6 +146,16 @@ func Download(ctx context.Context, c Connection, team, secret, root string, op O
 		return errors.New("expected a file read")
 	}
 	op.download = dst
+	_, err := Execute(ctx, c, team, secret, root, op, limit)
+	return err
+}
+
+// Upload writes a staged reviewer file through the same provider and scope checks as a File node.
+func Upload(ctx context.Context, c Connection, team, secret, root string, op Operation, limit int64, file *os.File) error {
+	if file == nil || op.Action != "write" || op.SourcePath != "" || op.Content != "" {
+		return errors.New("expected a file upload")
+	}
+	op.upload = file
 	_, err := Execute(ctx, c, team, secret, root, op, limit)
 	return err
 }
