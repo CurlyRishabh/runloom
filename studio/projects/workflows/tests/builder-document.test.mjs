@@ -489,3 +489,32 @@ test('keyboard publication requires confirmation for the same workflow', async (
     assert.equal(publishes, decision === 'accept' ? 1 : 0);
   }
 });
+
+test('trying a public example opens a fresh unsaved draft and prefills test input without saving or running', async () => {
+  const writes = [];
+  const {app}=builder({save:async()=>writes.push('save'),publish:async()=>writes.push('publish'),startRun:async()=>writes.push('run')});
+  app.activeProjectId='samples';
+  const definition={...app.definition,id:'from-library',name:'Example',version:5,steps:[{id:'wait',name:'Wait',type:'wait',seconds:1}]};
+  await app.loadExample({definition,input:{customer:'Avery'}});
+  assert.equal(app.builderOpen,true);
+  assert.match(app.definition.id,/^example-/);
+  assert.equal(app.definition.version,0);
+  assert.equal(app.workflowProjectId,'samples');
+  assert.deepEqual(JSON.parse(app.testRun.runInput),{customer:'Avery'});
+  assert.deepEqual(writes,[]);
+  assert.equal(definition.id,'from-library');
+});
+
+test('reopening the same public release creates independent drafts', async () => {
+  const {app} = builder();
+  const sample = () => ({
+    definition: {...app.definition, id: 'sample', version: 1, steps: [{id:'wait',type:'wait',seconds:1}]},
+    input: {name: 'Avery'},
+  });
+  await app.loadExample(sample());
+  const id = app.definition.id;
+  app.definition.steps.length = 0;
+  await app.loadExample(sample());
+  assert.notEqual(app.definition.id, id);
+  assert.equal(app.definition.steps.length, 1);
+});
